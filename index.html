@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Diktat">
+<meta name="theme-color" content="#173b35">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Mein Diktat</title>
+<style>
+:root{--ink:#172b28;--muted:#64736f;--green:#176b56;--mint:#e8f3ef;--line:#dce6e1;--paper:#fff;--bg:#f4f7f5;--red:#b53c3c}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#173b35;color:white;padding:calc(18px + env(safe-area-inset-top)) 18px 18px}
+header h1{margin:0;font-size:26px}header p{margin:5px 0 0;color:#d5e5df;font-size:14px}
+main{max-width:760px;margin:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.tabs{display:flex;gap:8px;margin:0 0 14px}.tabs button{flex:1}
+button,.filelabel{border:0;border-radius:13px;padding:13px 15px;font:600 15px inherit;font-family:inherit;cursor:pointer;background:var(--mint);color:var(--ink);-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--green);color:white}button.dark{background:#203b35;color:white}button.danger{background:#faeaea;color:var(--red)}button:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:17px;margin:0 0 14px;box-shadow:0 3px 12px #183d3210}
+h2{font-size:19px;margin:0 0 12px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 6px}
+input[type=text]{width:100%;padding:13px;border:1px solid var(--line);border-radius:11px;font:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.stack>*{display:block;width:100%;margin-top:9px;text-align:center}.stack>*:first-child{margin-top:0}
+.small{font-size:13px;color:var(--muted);line-height:1.45}
+.sentence{display:flex;align-items:center;gap:9px;padding:10px 0;border-top:1px solid var(--line)}.sentence:first-child{border-top:0}
+.sentence .num{width:34px;height:34px;border-radius:10px;background:var(--mint);display:grid;place-items:center;font-weight:700;flex:none}
+.sentence.active .num{background:var(--green);color:white}
+.sentence .desc{flex:1;min-width:0}.sentence .desc strong{display:block}.sentence .desc small{color:var(--muted)}
+.pill{display:inline-block;background:var(--mint);padding:5px 9px;border-radius:99px;font-size:12px;color:var(--green);font-weight:700}
+.playerbox{text-align:center;padding:24px 14px}
+.number{font-size:62px;font-weight:800;letter-spacing:-3px;color:var(--green);line-height:1.1}
+.play{width:100%;font-size:19px;padding:19px;margin:14px 0}
+.controls{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:9px}.controls button{padding:16px 8px}.controls b{display:block;font-size:21px}.controls span{font-size:12px;font-weight:500}
+.progress{height:7px;background:#e7eeea;border-radius:9px;overflow:hidden;margin-top:15px}.progress div{height:100%;background:var(--green);width:0;transition:width .2s}
+.hidden{display:none!important}.status{margin-top:10px;font-size:13px;color:var(--muted);min-height:18px}.recording{color:var(--red);font-weight:700}
+.banner{background:#fff8e6;border:1px solid #f0dfb0;border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:14px;line-height:1.45}
+footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12px}
+@media(min-width:600px){main{padding:22px}.playerbox{padding:34px}}
+</style>
+</head>
+<body>
+<header><h1>Mein Diktat</h1><p>Dein Diktat – mit deiner eigenen Stimme</p></header>
+<main>
+<div class="banner hidden" id="installHint">
+<strong>Tipp:</strong> In Safari auf <b>Teilen</b> und dann auf <b>Zum Home-Bildschirm</b> tippen. Danach läuft die App auch offline und deine Aufnahmen bleiben dauerhaft gespeichert.
+</div>
+<div class="tabs">
+<button id="tabTeacher" onclick="showTab('teacher')">✚ Diktat erstellen</button>
+<button id="tabStudent" onclick="showTab('student')">▶ Diktat abspielen</button>
+</div>
+
+<section id="teacher">
+<div class="card">
+<h2>1. Diktat benennen</h2>
+<label for="title">Titel des Diktats</label>
+<input id="title" type="text" placeholder="z. B. Herbstgeschichte – Klasse 5" oninput="saveDraft()">
+<p class="small">Nimm jeden Satz einzeln auf. Die Schüler hören später nur die Aufnahme und sehen keinen geschriebenen Satz. Alles wird automatisch auf diesem Gerät gespeichert.</p>
+</div>
+<div class="card">
+<h2>2. Sätze aufnehmen</h2>
+<div class="row">
+<button class="primary" id="recordBtn" onclick="recordSentence()">● Satz aufnehmen</button>
+<button id="stopBtn" onclick="stopRecording()" disabled>■ Aufnahme beenden</button>
+</div>
+<div class="status" id="recordStatus">Das Mikrofon wird erst beim Start einer Aufnahme freigegeben.</div>
+<div id="recordings" style="margin-top:12px"></div>
+<div class="row" style="margin-top:12px">
+<button id="undoBtn" onclick="undoLast()" class="danger" disabled>Letzten Satz löschen</button>
+<button id="testBtn" onclick="testAsStudent()" disabled>▶ Als Schüler testen</button>
+</div>
+</div>
+<div class="card">
+<h2>3. Diktat verteilen</h2>
+<p class="small">Teile die Diktat-Datei per AirDrop an die Schüler-iPads und speichere sie dort in der Dateien-App. Die Schüler öffnen sie dann in dieser App unter „Diktat abspielen“. Die Datei enthält nur die Aufnahmen und keinen Text. Du kannst sie auch hier wieder öffnen, um weiterzuarbeiten.</p>
+<div class="stack">
+<button class="primary" onclick="shareDiktat()">⇪ Diktat teilen (AirDrop …)</button>
+<button onclick="downloadDiktat()">⬇ Als Datei sichern</button>
+<label class="filelabel" for="importTeacher">Gespeichertes Diktat zum Bearbeiten öffnen</label>
+<button class="danger" onclick="newDiktat()">Neues Diktat beginnen</button>
+</div>
+<input id="importTeacher" type="file" accept=".json,application/json" class="hidden" onchange="importFile(event,'teacher')">
+</div>
+</section>
+
+<section id="student" class="hidden">
+<div class="card" id="emptyStudent">
+<h2>Diktat öffnen</h2>
+<p class="small">Öffne die Diktat-Datei, die du von deiner Lehrkraft bekommen hast. Sie liegt meistens in der Dateien-App unter „Downloads“ oder „Auf meinem iPad“.</p>
+<label class="filelabel" style="text-align:center" for="importStudent">📂 Diktat-Datei öffnen</label>
+</div>
+<div id="studentPlayer" class="hidden">
+<div class="card">
+<div class="row" style="align-items:center">
+<div style="flex:1"><span class="pill" id="studentTitle">Mein Diktat</span></div>
+<div class="small" id="count" style="flex:none">0 Sätze</div>
+</div>
+<div class="playerbox">
+<div class="number" id="sentenceNumber">01</div>
+<h2 id="sentenceLabel">Satz 1</h2>
+<p class="small">Höre genau zu und schreibe den Satz auf Papier.</p>
+<button class="primary play" onclick="playCurrent()">▶ Satz abspielen</button>
+<div class="controls">
+<button onclick="previousSentence()"><b>−</b><span>Zurück</span></button>
+<button class="dark" onclick="playCurrent()"><b>ENTER</b><span>Wiederholen</span></button>
+<button onclick="nextSentence()"><b>+</b><span>Weiter</span></button>
+</div>
+<div class="progress"><div id="progressBar"></div></div>
+<div class="status" id="playStatus" aria-live="polite"></div>
+</div>
+</div>
+<div class="card">
+<h2>Satz auswählen</h2>
+<div id="sentenceList"></div>
+<p class="small">Tastatur: ENTER = wiederholen · + oder Pfeil rechts = weiter · − oder Pfeil links = zurück</p>
+</div>
+<div class="card stack">
+<label class="filelabel" for="importStudent">Anderes Diktat öffnen</label>
+<button class="danger" onclick="closeStudent()">Diktat schließen</button>
+</div>
+</div>
+<input id="importStudent" type="file" accept=".json,application/json" class="hidden" onchange="importFile(event,'student')">
+</section>
+</main>
+<footer>Mein Diktat · Schreibe die gehörten Sätze auf Papier.</footer>
+<audio id="audio" playsinline preload="auto"></audio>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ---------- Speicher (IndexedDB) ----------
+const DB = {
+  db: null,
+  open() {
+    return this.db ? Promise.resolve(this.db) : new Promise((resolve, reject) => {
+      const req = indexedDB.open('mein-diktat', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => { this.db = req.result; resolve(this.db); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async get(key) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const r = db.transaction('kv').objectStore('kv').get(key);
+      r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+    });
+  },
+  async set(key, value) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('kv', 'readwrite');
+      value === undefined ? tx.objectStore('kv').delete(key) : tx.objectStore('kv').put(value, key);
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+    });
+  }
+};
+
+// ---------- Zustand ----------
+let draft = { title: '', clips: [] };      // Lehrer-Entwurf
+let student = null;                         // geöffnetes Schüler-Diktat {title, clips}
+let current = 0;
+let recorder = null, chunks = [], recording = false, stream = null;
+
+async function saveDraft() {
+  draft.title = $('title').value;
+  try { await DB.set('draft', draft); } catch (e) { warnStorage(); }
+}
+async function saveStudent() {
+  try { await DB.set('student', student || undefined); } catch (e) { warnStorage(); }
+}
+function warnStorage() {
+  $('recordStatus').textContent = 'Achtung: Speichern auf dem Gerät hat nicht geklappt. Sichere das Diktat als Datei.';
+}
+
+// ---------- Tabs ----------
+function showTab(which) {
+  $('teacher').classList.toggle('hidden', which !== 'teacher');
+  $('student').classList.toggle('hidden', which !== 'student');
+  $('tabTeacher').classList.toggle('primary', which === 'teacher');
+  $('tabStudent').classList.toggle('primary', which === 'student');
+  try { localStorage.setItem('tab', which); } catch (e) {}
+  if (which === 'student') renderStudent();
+}
+
+// ---------- Lehrer ----------
+function renderTeacher() {
+  const list = $('recordings'); list.innerHTML = '';
+  draft.clips.forEach((c, i) => {
+    const el = document.createElement('div'); el.className = 'sentence';
+    el.innerHTML = `<div class="num">${i + 1}</div><div class="desc"><strong>Satz ${i + 1}</strong><small>${c.duration ? c.duration.toFixed(1).replace('.', ',') + ' Sek.' : 'Aufnahme'} · eigene Aufnahme</small></div>`;
+    const play = document.createElement('button'); play.textContent = '▶';
+    play.setAttribute('aria-label', 'Satz ' + (i + 1) + ' anhören'); play.onclick = () => playData(c.data);
+    const del = document.createElement('button'); del.textContent = '✕'; del.className = 'danger';
+    del.setAttribute('aria-label', 'Satz ' + (i + 1) + ' löschen');
+    del.onclick = () => { if (confirm('Satz ' + (i + 1) + ' löschen?')) { draft.clips.splice(i, 1); saveDraft(); renderTeacher(); } };
+    el.append(play, del); list.append(el);
+  });
+  $('undoBtn').disabled = !draft.clips.length;
+  $('testBtn').disabled = !draft.clips.length;
+}
+
+async function recordSentence() {
+  if (recording) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    $('recordStatus').textContent = 'Audioaufnahme wird in diesem Browser nicht unterstützt. Bitte Safari auf einem aktuellen iPad/iPhone verwenden.';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+      : (MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '');
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    chunks = []; recording = true;
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      stream?.getTracks().forEach(t => t.stop()); stream = null;
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' });
+      const data = await blobToDataURL(blob);
+      const duration = await probeDuration(data);
+      draft.clips.push({ data, type: blob.type, duration });
+      await saveDraft(); renderTeacher();
+      $('recordStatus').textContent = 'Satz ' + draft.clips.length + ' wurde gespeichert.';
+    };
+    recorder.start();
+    $('recordBtn').disabled = true; $('stopBtn').disabled = false;
+    $('recordStatus').innerHTML = '<span class="recording">● Aufnahme läuft … Sprich jetzt den Satz.</span>';
+  } catch (e) {
+    $('recordStatus').textContent = 'Mikrofonzugriff nicht möglich. Bitte erlaube den Mikrofonzugriff (Einstellungen → Safari → Mikrofon).';
+  }
+}
+function stopRecording() {
+  if (recorder && recording) { recording = false; recorder.stop(); $('recordBtn').disabled = false; $('stopBtn').disabled = true; }
+}
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+}
+function probeDuration(data) {
+  return new Promise(resolve => {
+    const a = new Audio(); let done = false;
+    const finish = d => { if (!done) { done = true; resolve(isFinite(d) ? d : 0); } };
+    a.onloadedmetadata = () => finish(a.duration); a.onerror = () => finish(0);
+    setTimeout(() => finish(0), 3000); a.src = data;
+  });
+}
+function undoLast() {
+  if (!confirm('Letzten Satz löschen?')) return;
+  draft.clips.pop(); saveDraft(); renderTeacher();
+  $('recordStatus').textContent = 'Letzter Satz gelöscht.';
+}
+function newDiktat() {
+  if (draft.clips.length && !confirm('Aktuelles Diktat verwerfen? Sichere es vorher als Datei, wenn du es noch brauchst.')) return;
+  draft = { title: '', clips: [] }; $('title').value = ''; saveDraft(); renderTeacher();
+  $('recordStatus').textContent = 'Neues Diktat begonnen.';
+}
+function testAsStudent() {
+  student = { title: draft.title.trim() || 'Mein Diktat', clips: draft.clips.slice() };
+  current = 0; saveStudent(); showTab('student');
+}
+
+// ---------- Export / Import ----------
+function diktatFile() {
+  const data = { app: 'mein-diktat', version: 1, title: draft.title.trim() || 'Mein Diktat', clips: draft.clips };
+  const name = safeName(data.title) + '.diktat.json';
+  return new File([JSON.stringify(data)], name, { type: 'application/json' });
+}
+function safeName(s) { return (s || 'diktat').toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '-').replace(/^-|-$/g, '') || 'diktat'; }
+async function shareDiktat() {
+  if (!draft.clips.length) { alert('Bitte nimm zuerst mindestens einen Satz auf.'); return; }
+  const file = diktatFile();
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Diktat: ' + (draft.title || 'Mein Diktat') }); }
+    catch (e) { if (e.name !== 'AbortError') downloadDiktat(); }
+  } else downloadDiktat();
+}
+function downloadDiktat() {
+  if (!draft.clips.length) { alert('Es gibt noch keine Aufnahmen.'); return; }
+  const file = diktatFile(); const url = URL.createObjectURL(file);
+  const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function importFile(e, target) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    let d;
+    try { d = JSON.parse(r.result); if (!Array.isArray(d.clips) || d.clips.some(c => typeof c.data !== 'string' || !c.data.startsWith('data:audio'))) throw 0; }
+    catch (_) { alert('Diese Datei ist kein gültiges Diktat.'); return; }
+    if (target === 'teacher') {
+      if (draft.clips.length && !confirm('Das aktuelle Diktat wird ersetzt. Fortfahren?')) return;
+      draft = { title: d.title || '', clips: d.clips }; $('title').value = draft.title;
+      await saveDraft(); renderTeacher(); $('recordStatus').textContent = 'Diktat „' + (d.title || 'Mein Diktat') + '“ geladen.';
+    } else {
+      student = { title: d.title || 'Mein Diktat', clips: d.clips }; current = 0;
+      await saveStudent(); renderStudent();
+    }
+  };
+  r.readAsText(f);
+}
+
+// ---------- Schüler ----------
+function renderStudent() {
+  const has = !!(student && student.clips.length);
+  $('emptyStudent').classList.toggle('hidden', has);
+  $('studentPlayer').classList.toggle('hidden', !has);
+  if (!has) return;
+  const n = student.clips.length; current = Math.min(current, n - 1);
+  $('studentTitle').textContent = student.title;
+  $('count').textContent = n + (n === 1 ? ' Satz' : ' Sätze');
+  $('sentenceNumber').textContent = String(current + 1).padStart(2, '0');
+  $('sentenceLabel').textContent = 'Satz ' + (current + 1);
+  $('progressBar').style.width = ((current + 1) / n * 100) + '%';
+  const list = $('sentenceList'); list.innerHTML = '';
+  student.clips.forEach((c, i) => {
+    const el = document.createElement('div'); el.className = 'sentence' + (i === current ? ' active' : '');
+    const num = document.createElement('div'); num.className = 'num'; num.textContent = i + 1;
+    const t = document.createElement('div'); t.className = 'desc'; t.innerHTML = '<strong></strong>'; t.firstChild.textContent = 'Satz ' + (i + 1);
+    const b = document.createElement('button'); b.textContent = '▶'; b.setAttribute('aria-label', 'Satz ' + (i + 1) + ' abspielen');
+    b.onclick = () => { current = i; renderStudent(); playCurrent(); };
+    el.append(num, t, b); list.append(el);
+  });
+}
+function playData(data) {
+  const a = $('audio'); a.src = data; a.currentTime = 0;
+  return a.play();
+}
+function playCurrent() {
+  if (!student?.clips.length) return;
+  playData(student.clips[current].data)
+    .then(() => $('playStatus').textContent = 'Satz ' + (current + 1) + ' wird abgespielt.')
+    .catch(() => $('playStatus').textContent = 'Tippe erneut auf Abspielen. Ist der Lautlos-Schalter aus?');
+}
+function nextSentence() {
+  if (!student) return;
+  if (current < student.clips.length - 1) { current++; renderStudent(); playCurrent(); }
+  else $('playStatus').textContent = 'Das war der letzte Satz.';
+}
+function previousSentence() { if (student && current > 0) { current--; renderStudent(); playCurrent(); } }
+function closeStudent() {
+  if (!confirm('Diktat schließen?')) return;
+  student = null; current = 0; saveStudent(); renderStudent();
+}
+document.addEventListener('keydown', e => {
+  if ($('student').classList.contains('hidden') || e.target.closest?.('input,textarea')) return;
+  if (e.key === 'Enter') { e.preventDefault(); playCurrent(); }
+  else if (e.key === '+' || e.key === 'ArrowRight') { e.preventDefault(); nextSentence(); }
+  else if (e.key === '-' || e.key === 'ArrowLeft') { e.preventDefault(); previousSentence(); }
+});
+
+// ---------- Start ----------
+(async function init() {
+  try {
+    draft = (await DB.get('draft')) || draft;
+    student = (await DB.get('student')) || null;
+  } catch (e) { warnStorage(); }
+  $('title').value = draft.title || '';
+  renderTeacher();
+  let tab = null; try { tab = localStorage.getItem('tab'); } catch (e) {}
+  showTab(tab || (student && !draft.clips.length ? 'student' : 'teacher'));
+
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS && !standalone) $('installHint').classList.remove('hidden');
+
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
