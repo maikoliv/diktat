@@ -25,8 +25,7 @@ button.primary{background:var(--green);color:white}button.dark{background:#203b3
 .card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:17px;margin:0 0 14px;box-shadow:0 3px 12px #183d3210}
 h2{font-size:19px;margin:0 0 12px}
 label{display:block;font-weight:600;font-size:14px;margin:10px 0 6px}
-input[type=text],textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:11px;font:inherit}
-textarea{font:13px ui-monospace,Menlo,monospace;resize:vertical}
+input[type=text]{width:100%;padding:13px;border:1px solid var(--line);border-radius:11px;font:inherit}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 .stack>*{display:block;width:100%;margin-top:9px;text-align:center}.stack>*:first-child{margin-top:0}
 .small{font-size:13px;color:var(--muted);line-height:1.45}
@@ -61,15 +60,6 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 <button id="tabTeacher" onclick="showTab('teacher')">✚ Diktat erstellen</button>
 <button id="tabStudent" onclick="showTab('student')">▶ Diktat abspielen</button>
 </div>
-<div class="card hidden" id="pasteBox">
-<h2>Diktat-Text einfügen</h2>
-<p class="small">Tippe lange in das Feld und wähle <b>Einfügen</b>. Danach auf „Diktat laden“ tippen.</p>
-<textarea id="pasteArea" rows="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Hier einfügen …"></textarea>
-<div class="row" style="margin-top:9px">
-<button onclick="hidePasteBox()">Abbrechen</button>
-<button class="primary" onclick="loadPasted()">Diktat laden</button>
-</div>
-</div>
 
 <section id="teacher">
 <div class="card">
@@ -90,10 +80,8 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 <p class="small">Teile die Diktat-Datei per AirDrop an die Schüler-iPads und speichere sie dort in der Dateien-App. Die Schüler öffnen sie dann in dieser App unter „Diktat abspielen“. Die Datei enthält nur die Aufnahmen und keinen Text. Du kannst sie auch hier wieder öffnen, um weiterzuarbeiten.</p>
 <div class="stack">
 <button class="primary" onclick="shareDiktat()">⇪ Diktat teilen (AirDrop …)</button>
-<button onclick="copyDiktat()">📋 Als Text kopieren (für Nachrichten)</button>
 <button onclick="downloadDiktat()">⬇ Als Datei sichern</button>
 <label class="filelabel" for="importTeacher">Gespeichertes Diktat zum Bearbeiten öffnen</label>
-<button onclick="pasteDiktat('teacher')">📋 Diktat-Text zum Bearbeiten einfügen</button>
 <button class="danger" onclick="newDiktat()">Neues Diktat beginnen</button>
 </div>
 <input id="importTeacher" type="file" accept=".json,application/json" class="hidden" onchange="importFile(event,'teacher')">
@@ -103,10 +91,9 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 <section id="student" class="hidden">
 <div class="card" id="emptyStudent">
 <h2>Diktat öffnen</h2>
-<p class="small">Öffne die Diktat-Datei, die du von deiner Lehrkraft bekommen hast (meist in der Dateien-App unter „Downloads“). Oder kopiere den Diktat-Text aus einer Nachricht und füge ihn hier ein.</p>
+<p class="small">Öffne die Diktat-Datei, die du von deiner Lehrkraft bekommen hast Sie liegt in der Dateien-App, meist unter „Downloads“.</p>
 <div class="stack">
-<label class="filelabel" for="importStudent">📂 Diktat-Datei öffnen</label>
-<button class="primary" onclick="pasteDiktat('student')">📋 Kopierten Diktat-Text einfügen</button>
+<label class="filelabel" style="background:var(--green);color:white" for="importStudent">📂 Diktat-Datei öffnen</label>
 </div>
 </div>
 <div id="studentPlayer" class="hidden">
@@ -137,7 +124,6 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 </div>
 <div class="card stack">
 <label class="filelabel" for="importStudent">Anderes Diktat öffnen</label>
-<button onclick="pasteDiktat('student')">📋 Anderen Diktat-Text einfügen</button>
 <button class="danger" onclick="closeStudent()">Diktat schließen</button>
 </div>
 </div>
@@ -329,7 +315,7 @@ function parseDiktat(text) {
 }
 async function applyDiktat(text, target) {
   const d = parseDiktat(text);
-  if (!d) { alert('Das ist kein gültiges Diktat. Wurde der Text vollständig kopiert?'); return false; }
+  if (!d) { alert('Diese Datei ist kein gültiges Diktat.'); return false; }
   if (target === 'teacher') {
     if (draft.clips.length && !confirm('Das aktuelle Diktat wird ersetzt. Fortfahren?')) return false;
     draft = { title: d.title || '', clips: d.clips }; $('title').value = draft.title;
@@ -348,41 +334,8 @@ function importFile(e, target) {
   r.readAsText(f);
 }
 
-// ---------- Kopieren / Einfügen ----------
-let pasteTarget = 'student';
 function diktatText() {
   return JSON.stringify({ app: 'mein-diktat', version: 1, title: draft.title.trim() || 'Mein Diktat', clips: draft.clips });
-}
-async function copyDiktat() {
-  if (!draft.clips.length) { alert('Bitte nimm zuerst mindestens einen Satz auf.'); return; }
-  const text = diktatText(), kb = Math.round(text.length / 1024);
-  try {
-    await navigator.clipboard.writeText(text);
-    $('recordStatus').textContent = 'Diktat kopiert (' + kb + ' KB). Jetzt in einer Nachricht einfügen und senden.';
-  } catch (e) {
-    // Fallback: Text markieren, damit man ihn manuell kopieren kann
-    showPasteBox('teacher'); $('pasteArea').value = text; $('pasteArea').select();
-    $('recordStatus').textContent = 'Automatisches Kopieren nicht möglich – Text ist markiert, bitte „Kopieren“ wählen.';
-  }
-}
-async function pasteDiktat(target) {
-  pasteTarget = target;
-  if (navigator.clipboard?.readText) {
-    try {
-      const text = await navigator.clipboard.readText();   // iOS zeigt dazu eine „Einfügen“-Blase
-      if (text && parseDiktat(text)) { await applyDiktat(text, target); return; }
-    } catch (e) { /* abgelehnt oder nicht erlaubt → manuelles Feld */ }
-  }
-  showPasteBox(target);
-}
-function showPasteBox(target) {
-  pasteTarget = target; $('pasteArea').value = '';
-  $('pasteBox').classList.remove('hidden'); $('pasteBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $('pasteArea').focus();
-}
-function hidePasteBox() { $('pasteArea').value = ''; $('pasteBox').classList.add('hidden'); }
-async function loadPasted() {
-  if (await applyDiktat($('pasteArea').value, pasteTarget)) hidePasteBox();
 }
 
 // ---------- Schüler ----------
