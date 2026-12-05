@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar.
 // Bei jeder Änderung an den App-Dateien VERSION hochzählen, damit Geräte das Update laden.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'mein-diktat-' + VERSION;
 const FILES = [
   './',
