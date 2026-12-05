@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar.
 // Bei jeder Änderung an den App-Dateien VERSION hochzählen, damit Geräte das Update laden.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'mein-diktat-' + VERSION;
 const FILES = [
   './',
@@ -23,15 +23,16 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Netzwerk zuerst (für Updates), bei fehlender Verbindung aus dem Cache.
+// Cache zuerst: Die App startet sofort, auch bei langsamem oder fehlendem WLAN.
+// Im Hintergrund wird die Datei aktualisiert und gilt ab dem nächsten Start.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
-  );
+  e.respondWith(caches.open(CACHE).then(async cache => {
+    const cached = await cache.match(e.request, { ignoreSearch: true });
+    const update = fetch(e.request)
+      .then(res => { if (res.ok) cache.put(e.request, res.clone()); return res; })
+      .catch(() => null);
+    if (cached) { e.waitUntil(update); return cached; }
+    return (await update) || (await cache.match('./index.html')) || Response.error();
+  }));
 });

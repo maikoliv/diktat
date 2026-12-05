@@ -33,6 +33,11 @@ textarea{font:13px ui-monospace,Menlo,monospace;resize:vertical}
 .sentence{display:flex;align-items:center;gap:9px;padding:10px 0;border-top:1px solid var(--line)}.sentence:first-child{border-top:0}
 .sentence .num{width:34px;height:34px;border-radius:10px;background:var(--mint);display:grid;place-items:center;font-weight:700;flex:none}
 .sentence.active .num{background:var(--green);color:white}
+.sentence.rerecord .num{background:var(--red);color:white}
+button.icon{font-size:20px;line-height:1;padding:11px 14px}
+.rec{width:100%;font-size:18px;padding:17px}.rec.on{background:var(--red)}
+.slow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;font-size:14px;font-weight:600;color:var(--muted)}
+.slow input{width:22px;height:22px;accent-color:var(--green);margin:0}
 .sentence .desc{flex:1;min-width:0}.sentence .desc strong{display:block}.sentence .desc small{color:var(--muted)}
 .pill{display:inline-block;background:var(--mint);padding:5px 9px;border-radius:99px;font-size:12px;color:var(--green);font-weight:700}
 .playerbox{text-align:center;padding:24px 14px}
@@ -75,16 +80,10 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 </div>
 <div class="card">
 <h2>2. Sätze aufnehmen</h2>
-<div class="row">
-<button class="primary" id="recordBtn" onclick="recordSentence()">● Satz aufnehmen</button>
-<button id="stopBtn" onclick="stopRecording()" disabled>■ Aufnahme beenden</button>
-</div>
+<button class="primary rec" id="recordBtn" onclick="toggleRecord()">● Satz aufnehmen</button>
 <div class="status" id="recordStatus">Das Mikrofon wird erst beim Start einer Aufnahme freigegeben.</div>
 <div id="recordings" style="margin-top:12px"></div>
-<div class="row" style="margin-top:12px">
-<button id="undoBtn" onclick="undoLast()" class="danger" disabled>Letzten Satz löschen</button>
-<button id="testBtn" onclick="testAsStudent()" disabled>▶ Als Schüler testen</button>
-</div>
+<button id="testBtn" onclick="testAsStudent()" disabled style="width:100%;margin-top:12px">▶ Als Schüler testen</button>
 </div>
 <div class="card">
 <h2>3. Diktat verteilen</h2>
@@ -126,6 +125,7 @@ footer{text-align:center;padding:12px 18px 28px;color:var(--muted);font-size:12p
 <button class="dark" onclick="playCurrent()"><b>ENTER</b><span>Wiederholen</span></button>
 <button onclick="nextSentence()"><b>+</b><span>Weiter</span></button>
 </div>
+<label class="slow"><input type="checkbox" id="slowToggle" onchange="setSlow(this.checked)"> 🐢 Langsamer abspielen</label>
 <div class="progress"><div id="progressBar"></div></div>
 <div class="status" id="playStatus" aria-live="polite"></div>
 </div>
@@ -184,6 +184,8 @@ let draft = { title: '', clips: [] };      // Lehrer-Entwurf
 let student = null;                         // geöffnetes Schüler-Diktat {title, clips}
 let current = 0;
 let recorder = null, chunks = [], recording = false, stream = null;
+let recordTarget = null, recordStart = 0, recordTimer = null;   // recordTarget: null = anhängen, Zahl = Satz ersetzen
+let slow = false; try { slow = localStorage.getItem('slow') === '1'; } catch (e) {}
 
 async function saveDraft() {
   draft.title = $('title').value;
@@ -210,20 +212,28 @@ function showTab(which) {
 function renderTeacher() {
   const list = $('recordings'); list.innerHTML = '';
   draft.clips.forEach((c, i) => {
-    const el = document.createElement('div'); el.className = 'sentence';
-    el.innerHTML = `<div class="num">${i + 1}</div><div class="desc"><strong>Satz ${i + 1}</strong><small>${c.duration ? c.duration.toFixed(1).replace('.', ',') + ' Sek.' : 'Aufnahme'} · eigene Aufnahme</small></div>`;
-    const play = document.createElement('button'); play.textContent = '▶';
-    play.setAttribute('aria-label', 'Satz ' + (i + 1) + ' anhören'); play.onclick = () => playData(c.data);
-    const del = document.createElement('button'); del.textContent = '✕'; del.className = 'danger';
-    del.setAttribute('aria-label', 'Satz ' + (i + 1) + ' löschen');
-    del.onclick = () => { if (confirm('Satz ' + (i + 1) + ' löschen?')) { draft.clips.splice(i, 1); saveDraft(); renderTeacher(); } };
-    el.append(play, del); list.append(el);
+    const el = document.createElement('div'); el.className = 'sentence' + (recording && recordTarget === i ? ' rerecord' : '');
+    el.innerHTML = `<div class="num">${i + 1}</div><div class="desc"><strong>Satz ${i + 1}</strong><small>${recording && recordTarget === i ? 'wird neu aufgenommen …' : (c.duration ? c.duration.toFixed(1).replace('.', ',') + ' Sek.' : 'Aufnahme')}</small></div>`;
+    const btn = (txt, label, fn, cls) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', label + ' Satz ' + (i + 1)); b.onclick = fn; if (cls) b.className = cls; b.disabled = recording; return b; };
+    el.append(
+      btn('▶', 'Anhören', () => playData(c.data)),
+      btn('↻', 'Neu aufnehmen', () => recordSentence(i), 'icon'),
+      btn('✕', 'Löschen', () => { if (confirm('Satz ' + (i + 1) + ' löschen?')) { draft.clips.splice(i, 1); saveDraft(); renderTeacher(); } }, 'danger')
+    );
+    list.append(el);
   });
-  $('undoBtn').disabled = !draft.clips.length;
-  $('testBtn').disabled = !draft.clips.length;
+  $('testBtn').disabled = recording || !draft.clips.length;
 }
+function updateRecordButton() {
+  const b = $('recordBtn'); b.classList.toggle('on', recording);
+  if (!recording) { b.textContent = '● Satz aufnehmen'; return; }
+  const s = Math.floor((Date.now() - recordStart) / 1000);
+  const what = recordTarget === null ? 'Satz ' + (draft.clips.length + 1) : 'Satz ' + (recordTarget + 1) + ' neu';
+  b.textContent = '■ Stopp · ' + what + ' · 0:' + String(s).padStart(2, '0');
+}
+function toggleRecord() { recording ? stopRecording() : recordSentence(null); }
 
-async function recordSentence() {
+async function recordSentence(target = null) {
   if (recording) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     $('recordStatus').textContent = 'Audioaufnahme wird in diesem Browser nicht unterstützt. Bitte Safari auf einem aktuellen iPad/iPhone verwenden.';
@@ -236,26 +246,29 @@ async function recordSentence() {
     // 32 kbit/s reicht für Sprache und hält Datei/Text klein
     const opts = { audioBitsPerSecond: 32000 }; if (mime) opts.mimeType = mime;
     recorder = new MediaRecorder(stream, opts);
-    chunks = []; recording = true;
+    chunks = []; recording = true; recordTarget = target; recordStart = Date.now();
+    const thisTarget = target;
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
       stream?.getTracks().forEach(t => t.stop()); stream = null;
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' });
       const data = await blobToDataURL(blob);
       const duration = await probeDuration(data);
-      draft.clips.push({ data, type: blob.type, duration });
+      const clip = { data, type: blob.type, duration };
+      if (thisTarget !== null && draft.clips[thisTarget]) draft.clips[thisTarget] = clip; else draft.clips.push(clip);
       await saveDraft(); renderTeacher();
-      $('recordStatus').textContent = 'Satz ' + draft.clips.length + ' wurde gespeichert.';
+      $('recordStatus').textContent = 'Satz ' + (thisTarget !== null ? thisTarget + 1 : draft.clips.length) + ' wurde gespeichert.';
     };
     recorder.start();
-    $('recordBtn').disabled = true; $('stopBtn').disabled = false;
+    updateRecordButton(); recordTimer = setInterval(updateRecordButton, 500); renderTeacher();
     $('recordStatus').innerHTML = '<span class="recording">● Aufnahme läuft … Sprich jetzt den Satz.</span>';
   } catch (e) {
     $('recordStatus').textContent = 'Mikrofonzugriff nicht möglich. Bitte erlaube den Mikrofonzugriff (Einstellungen → Safari → Mikrofon).';
   }
 }
 function stopRecording() {
-  if (recorder && recording) { recording = false; recorder.stop(); $('recordBtn').disabled = false; $('stopBtn').disabled = true; }
+  if (!recorder || !recording) return;
+  recording = false; clearInterval(recordTimer); recorder.stop(); updateRecordButton(); renderTeacher();
 }
 function blobToDataURL(blob) {
   return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
@@ -267,11 +280,6 @@ function probeDuration(data) {
     a.onloadedmetadata = () => finish(a.duration); a.onerror = () => finish(0);
     setTimeout(() => finish(0), 3000); a.src = data;
   });
-}
-function undoLast() {
-  if (!confirm('Letzten Satz löschen?')) return;
-  draft.clips.pop(); saveDraft(); renderTeacher();
-  $('recordStatus').textContent = 'Letzter Satz gelöscht.';
 }
 function newDiktat() {
   if (draft.clips.length && !confirm('Aktuelles Diktat verwerfen? Sichere es vorher als Datei, wenn du es noch brauchst.')) return;
@@ -385,6 +393,7 @@ function renderStudent() {
   if (!has) return;
   const n = student.clips.length; current = Math.min(current, n - 1);
   $('studentTitle').textContent = student.title;
+  $('slowToggle').checked = slow;
   $('count').textContent = n + (n === 1 ? ' Satz' : ' Sätze');
   $('sentenceNumber').textContent = String(current + 1).padStart(2, '0');
   $('sentenceLabel').textContent = 'Satz ' + (current + 1);
@@ -399,13 +408,20 @@ function renderStudent() {
     el.append(num, t, b); list.append(el);
   });
 }
-function playData(data) {
+function playData(data, rate = 1) {
   const a = $('audio'); a.src = data; a.currentTime = 0;
+  // Tonhöhe beibehalten, damit die Stimme bei 0,8× nicht tiefer klingt
+  a.preservesPitch = a.webkitPreservesPitch = true;
+  a.defaultPlaybackRate = a.playbackRate = rate;   // nach src setzen: src setzt playbackRate zurück
   return a.play();
+}
+function setSlow(on) {
+  slow = on; try { localStorage.setItem('slow', on ? '1' : '0'); } catch (e) {}
+  if (student?.clips.length) playCurrent();
 }
 function playCurrent() {
   if (!student?.clips.length) return;
-  playData(student.clips[current].data)
+  playData(student.clips[current].data, slow ? 0.8 : 1)
     .then(() => $('playStatus').textContent = 'Satz ' + (current + 1) + ' wird abgespielt.')
     .catch(() => $('playStatus').textContent = 'Tippe erneut auf Abspielen. Ist der Lautlos-Schalter aus?');
 }
